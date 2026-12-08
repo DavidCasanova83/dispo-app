@@ -80,6 +80,12 @@ le PDF est remplacé.
   l'image.
 - **/admin/images** : une ligne par brochure, pastilles `EN 2025` / `IT 2026`
   (orange si plus ancienne que le français) qui ouvrent la version.
+- **Supprimer** (/admin/images) : la fenêtre explique que la suppression est
+  définitive (fichiers et versions EN / IT effacés) et propose d'abord la
+  **mise hors ligne** (motif obligatoire, case « Ne plus la proposer à la
+  commande » cochée par défaut ; Admin, Super-admin ou responsable, comme
+  dans le catalogue, où elle se remet en ligne). « Supprimer
+  définitivement… » mène à une seconde confirmation.
 - **Mes brochures** : mêmes pastilles ; le responsable modifie titre,
   couverture, PDF et année de chaque version.
 - **Statistiques** : pastille EN / IT dans le classement, ligne « Par langue ».

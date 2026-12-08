@@ -45,6 +45,12 @@ class ImageManager extends Component
 
     public $showDeleteModal = false;
     public $selectedImage = null;
+
+    // Fenêtre de suppression : la mise hors ligne est proposée d'abord ; la
+    // suppression définitive demande une seconde confirmation.
+    public bool $confirmPermanentDelete = false;
+    public string $deleteOfflineReason = '';
+    public bool $deleteStopOrders = true;
     public $titles = [];               // Titres pour chaque image
     public $altTexts = [];             // Alt texts pour chaque image
     public $descriptions = [];         // Descriptions pour chaque image
@@ -504,11 +510,12 @@ class ImageManager extends Component
     }
 
     /**
-     * Ouvrir le modal de suppression
+     * Ouvrir le modal de suppression (qui propose d'abord la mise hors ligne)
      */
     public function openDeleteModal($imageId)
     {
         $this->selectedImage = Image::findOrFail($imageId);
+        $this->resetDeleteChoice();
         $this->showDeleteModal = true;
     }
 
@@ -519,6 +526,75 @@ class ImageManager extends Component
     {
         $this->showDeleteModal = false;
         $this->selectedImage = null;
+        $this->resetDeleteChoice();
+    }
+
+    /**
+     * Passer à la confirmation de la suppression définitive
+     */
+    public function askPermanentDelete(): void
+    {
+        $this->confirmPermanentDelete = true;
+        $this->resetValidation();
+    }
+
+    /**
+     * Revenir à la proposition de mise hors ligne
+     */
+    public function cancelPermanentDelete(): void
+    {
+        $this->confirmPermanentDelete = false;
+    }
+
+    /**
+     * Mettre hors ligne au lieu de supprimer : la brochure disparaît du
+     * catalogue public (et de son adresse permanente) sans rien effacer.
+     * Autorisé comme dans le catalogue (Admin, Super-admin, responsable),
+     * où la brochure se remet en ligne.
+     */
+    public function takeOfflineInsteadOfDelete(): void
+    {
+        if (!$this->selectedImage) {
+            return;
+        }
+
+        $image = Image::find($this->selectedImage->id);
+        if (!$image) {
+            $this->closeDeleteModal();
+            return;
+        }
+
+        $this->authorize('toggleOffline', $image);
+
+        $this->validate([
+            'deleteOfflineReason' => 'required|string|min:5|max:1000',
+        ], [
+            'deleteOfflineReason.required' => 'Le motif est obligatoire.',
+            'deleteOfflineReason.min' => 'Le motif doit contenir au moins 5 caractères.',
+            'deleteOfflineReason.max' => 'Le motif ne doit pas dépasser 1000 caractères.',
+        ]);
+
+        $stopOrders = $this->deleteStopOrders && $image->print_available;
+
+        $image->update([
+            'is_offline' => true,
+            'offline_reason' => $this->deleteOfflineReason,
+        ] + ($stopOrders ? ['print_available' => false] : []));
+
+        Artisan::call('images:generate-json');
+
+        session()->flash('success', '« ' . ($image->title ?? $image->name) . ' » est hors ligne : rien n\'a été supprimé.'
+            . ($stopOrders ? ' Elle n\'est plus proposée à la commande.' : '')
+            . ' Pour la remettre en ligne : bouton vert sur sa carte, dans le catalogue des brochures.');
+        $this->closeDeleteModal();
+    }
+
+    private function resetDeleteChoice(): void
+    {
+        $this->confirmPermanentDelete = false;
+        $this->deleteOfflineReason = '';
+        $this->deleteStopOrders = true;
+        $this->resetValidation();
     }
 
     /**
@@ -530,6 +606,12 @@ class ImageManager extends Component
 
         // Vérifier l'autorisation
         $this->authorize('delete', $image);
+
+        // Suppression définitive seulement après la seconde confirmation
+        if (!$this->confirmPermanentDelete) {
+            $this->askPermanentDelete();
+            return;
+        }
 
         // Le fichier physique sera supprimé par le model event
         $image->delete();

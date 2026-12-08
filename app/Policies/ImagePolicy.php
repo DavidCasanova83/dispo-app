@@ -44,6 +44,16 @@ class ImagePolicy
     }
 
     /**
+     * Mettre hors ligne / remettre en ligne (catalogue, fenêtre de suppression) :
+     * Admin, Super-admin ou responsable de la brochure.
+     */
+    public function toggleOffline(User $user, Image $image): bool
+    {
+        return $user->hasAnyRole(['Admin', 'Super-admin'])
+            || ($image->responsable_id !== null && $image->responsable_id === $user->id);
+    }
+
+    /**
      * Determine whether the user can delete the model.
      */
     public function delete(User $user, Image $image): bool

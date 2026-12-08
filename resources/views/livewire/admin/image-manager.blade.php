@@ -1235,43 +1235,136 @@
             </div>
         </div>
 
-        {{-- Delete Confirmation Modal --}}
+        {{-- Delete Modal : propose d'abord la mise hors ligne, puis la suppression définitive après confirmation --}}
         @if ($showDeleteModal && $selectedImage)
+            @php
+                $deleteTitle = $selectedImage->title ?? $selectedImage->name;
+                $deleteVersions = $selectedImage->versions()->get();
+                $deleteVersionLabels = $deleteVersions
+                    ->map(fn ($v) => \App\Models\Image::LANGUAGE_ADJECTIVES[$v->language] ?? strtoupper($v->language))
+                    ->implode(' et ');
+                $deleteCanOffline = auth()->user()?->can('toggleOffline', $selectedImage) ?? false;
+            @endphp
             <div class="fixed inset-0 z-50 overflow-y-auto">
-                <div class="flex min-h-screen items-center justify-center px-4">
+                <div class="flex min-h-screen items-center justify-center px-4 py-6">
                     <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity"
                         wire:click="closeDeleteModal"></div>
 
-                    <div class="relative bg-white dark:bg-[#001716] rounded-lg shadow-xl max-w-md w-full p-6">
-                        <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-4">
-                            Confirmer la suppression
-                        </h3>
-
-                        <div class="mb-6">
-                            {{-- Image preview --}}
-                            <img src="{{ asset('storage/' . $selectedImage->path) }}"
+                    <div class="relative bg-white dark:bg-[#001716] rounded-lg shadow-xl max-w-lg w-full p-6 max-h-[90vh] overflow-y-auto">
+                        <div class="flex items-start gap-4 mb-4">
+                            <img src="{{ asset('storage/' . ($selectedImage->thumbnail_path ?? $selectedImage->path)) }}"
                                 alt="{{ $selectedImage->alt_text ?? $selectedImage->name }}"
-                                class="w-full h-48 object-cover rounded-lg mb-4">
-
-                            <p class="text-sm text-gray-600 dark:text-gray-400 mb-2">
-                                Êtes-vous sûr de vouloir supprimer cette brochure ?
-                            </p>
-                            <p class="font-medium text-gray-900 dark:text-white">{{ $selectedImage->name }}</p>
-                            <p class="text-sm text-gray-500 dark:text-gray-400">{{ $selectedImage->formattedSize() }}
-                            </p>
+                                class="w-16 h-20 object-cover rounded-lg shadow-sm flex-shrink-0">
+                            <div class="min-w-0">
+                                <h3 class="text-lg font-bold text-gray-900 dark:text-white">
+                                    {{ $confirmPermanentDelete ? 'Suppression définitive' : 'Supprimer cette brochure ?' }}
+                                </h3>
+                                <p class="font-medium text-gray-900 dark:text-white truncate">{{ $deleteTitle }}</p>
+                                <p class="text-sm text-gray-500 dark:text-gray-400">{{ $selectedImage->formattedSize() }}</p>
+                            </div>
                         </div>
 
-                        <div class="flex gap-3 justify-end">
-                            <button wire:click="closeDeleteModal"
-                                class="px-6 py-3 text-sm font-medium text-gray-700 dark:text-gray-300 bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 rounded-lg transition-colors">
-                                Annuler
-                            </button>
+                        @if (!$confirmPermanentDelete)
+                            {{-- Étape 1 : la suppression est définitive, la mise hors ligne est proposée --}}
+                            <div class="rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 p-4 mb-4 text-sm text-amber-800 dark:text-amber-200">
+                                <p class="font-semibold mb-1">La suppression est définitive.</p>
+                                <p>
+                                    Le PDF et l'image d'illustration{{ $deleteVersions->isNotEmpty() ? ', ainsi que les versions ' . $deleteVersionLabels . ',' : '' }}
+                                    sont effacés du serveur, sans retour possible : les liens vers le fichier et l'adresse
+                                    permanente de la brochure ne fonctionneront plus.
+                                </p>
+                            </div>
 
-                            <button wire:click="deleteImage({{ $selectedImage->id }})"
-                                class="px-6 py-3 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors shadow-md">
-                                Supprimer
-                            </button>
-                        </div>
+                            @if ($selectedImage->is_offline)
+                                <div class="rounded-lg border border-[#3E9B90]/40 bg-[#3E9B90]/5 p-4 mb-6 text-sm text-gray-700 dark:text-gray-300">
+                                    <p class="font-semibold text-gray-900 dark:text-white mb-1">Cette brochure est déjà hors ligne.</p>
+                                    @if ($selectedImage->offline_reason)
+                                        <p class="mb-1">Motif : « {{ $selectedImage->offline_reason }} »</p>
+                                    @endif
+                                    <p>Les visiteurs ne la voient plus. La supprimer effacerait en plus ses fichiers.</p>
+                                </div>
+                            @elseif ($deleteCanOffline)
+                                <div class="rounded-lg border border-[#3E9B90]/40 bg-[#3E9B90]/5 p-4 mb-6 text-sm text-gray-700 dark:text-gray-300">
+                                    <p class="font-semibold text-gray-900 dark:text-white mb-1">Plutôt la mettre hors ligne ?</p>
+                                    <p class="mb-3">
+                                        Elle disparaît du catalogue public et son adresse permanente ne répond plus aux visiteurs,
+                                        mais rien n'est effacé : les utilisateurs connectés la voient encore, avec le motif, et elle
+                                        se remet en ligne en un clic depuis le catalogue.
+                                    </p>
+
+                                    <label for="deleteOfflineReason" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                        Motif de la mise hors ligne <span class="text-red-500">*</span>
+                                    </label>
+                                    <textarea id="deleteOfflineReason" wire:model="deleteOfflineReason" rows="3"
+                                        class="w-full px-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#3E9B90] focus:border-transparent"
+                                        placeholder="Ex. : édition épuisée, nouvelle édition en préparation…"></textarea>
+                                    @error('deleteOfflineReason')
+                                        <span class="text-sm text-red-500 mt-1 block">{{ $message }}</span>
+                                    @enderror
+
+                                    @if ($selectedImage->print_available)
+                                        <label class="flex items-center gap-2 mt-3 text-sm text-gray-700 dark:text-gray-300 cursor-pointer">
+                                            <input type="checkbox" wire:model="deleteStopOrders"
+                                                class="rounded border-gray-300 dark:border-gray-600 dark:bg-gray-700 text-[#3E9B90] focus:ring-2 focus:ring-[#3E9B90]">
+                                            Ne plus la proposer à la commande
+                                        </label>
+                                    @endif
+                                </div>
+                            @else
+                                <p class="mb-6 text-sm text-gray-600 dark:text-gray-400">
+                                    Pour la retirer sans rien effacer, demandez à un administrateur ou au responsable de la
+                                    brochure de la mettre hors ligne.
+                                </p>
+                            @endif
+
+                            <div class="flex flex-wrap items-center gap-3 justify-end">
+                                <button type="button" wire:click="askPermanentDelete"
+                                    class="mr-auto text-sm font-medium text-red-600 dark:text-red-400 hover:underline cursor-pointer">
+                                    Supprimer définitivement…
+                                </button>
+
+                                <button type="button" wire:click="closeDeleteModal"
+                                    class="px-6 py-3 text-sm font-medium text-gray-700 dark:text-gray-300 bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 rounded-lg transition-colors">
+                                    Annuler
+                                </button>
+
+                                @if (!$selectedImage->is_offline && $deleteCanOffline)
+                                    <button type="button" wire:click="takeOfflineInsteadOfDelete"
+                                        wire:loading.attr="disabled" wire:target="takeOfflineInsteadOfDelete"
+                                        class="px-6 py-3 text-sm font-medium text-white bg-[#3E9B90] hover:bg-[#2d7a72] rounded-lg transition-colors shadow-md disabled:opacity-50">
+                                        Mettre hors ligne
+                                    </button>
+                                @endif
+                            </div>
+                        @else
+                            {{-- Étape 2 : confirmation de la suppression définitive --}}
+                            <div class="rounded-lg border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 p-4 mb-6 text-sm text-red-800 dark:text-red-200">
+                                <p class="font-semibold mb-1">Cette action ne peut pas être annulée.</p>
+                                <p>
+                                    « {{ $deleteTitle }} »{{ $deleteVersions->isNotEmpty() ? ' et ses versions ' . $deleteVersionLabels : '' }}
+                                    seront supprimés, avec leurs fichiers. Les liens vers le PDF et l'adresse permanente
+                                    renverront une erreur.
+                                </p>
+                            </div>
+
+                            <div class="flex flex-wrap items-center gap-3 justify-end">
+                                <button type="button" wire:click="cancelPermanentDelete"
+                                    class="mr-auto text-sm font-medium text-gray-600 dark:text-gray-400 hover:underline cursor-pointer">
+                                    ← Revenir
+                                </button>
+
+                                <button type="button" wire:click="closeDeleteModal"
+                                    class="px-6 py-3 text-sm font-medium text-gray-700 dark:text-gray-300 bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 rounded-lg transition-colors">
+                                    Annuler
+                                </button>
+
+                                <button type="button" wire:click="deleteImage({{ $selectedImage->id }})"
+                                    wire:loading.attr="disabled" wire:target="deleteImage"
+                                    class="px-6 py-3 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors shadow-md disabled:opacity-50">
+                                    Supprimer définitivement
+                                </button>
+                            </div>
+                        @endif
                     </div>
                 </div>
             </div>
