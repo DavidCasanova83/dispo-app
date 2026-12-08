@@ -162,3 +162,39 @@ test('seuls un administrateur ou le responsable mettent une brochure hors ligne'
 
     expect($brochure->fresh()->is_offline)->toBeTrue();
 });
+
+test('un Admin supprime une brochure qu\'il n\'a pas ajoutée', function () {
+    $admin = User::factory()->create(['approved' => true, 'approved_at' => now()]);
+    $admin->assignRole('Admin');
+    $brochure = brochureASupprimer('Guide pratique');
+
+    Livewire::actingAs($admin)
+        ->test(ImageManager::class)
+        ->call('openDeleteModal', $brochure->id)
+        ->assertSee('Supprimer définitivement…')
+        ->call('askPermanentDelete')
+        ->call('deleteImage', $brochure->id)
+        ->assertHasNoErrors()
+        ->assertSet('showDeleteModal', false);
+
+    expect(Image::find($brochure->id))->toBeNull();
+});
+
+test('sans droit de suppression, la fenêtre ne mène pas à la suppression définitive', function () {
+    $user = User::factory()->create(['approved' => true, 'approved_at' => now()]);
+    $user->givePermissionTo('manage-images');
+    $brochure = brochureASupprimer('Guide pratique', ['responsable_id' => $user->id]);
+
+    Livewire::actingAs($user)
+        ->test(ImageManager::class)
+        ->call('openDeleteModal', $brochure->id)
+        ->assertDontSee('Supprimer définitivement…')
+        ->assertSee('Seuls un administrateur ou la personne qui a ajouté la brochure')
+        ->assertSee('Plutôt la mettre hors ligne ?')
+        ->call('askPermanentDelete')
+        ->assertSet('confirmPermanentDelete', false)
+        ->call('deleteImage', $brochure->id)
+        ->assertForbidden();
+
+    expect(Image::find($brochure->id))->not->toBeNull();
+});

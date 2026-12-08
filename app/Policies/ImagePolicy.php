@@ -58,8 +58,8 @@ class ImagePolicy
      */
     public function delete(User $user, Image $image): bool
     {
-        // User can delete if they are the uploader OR if they are Super-admin
-        return $image->uploaded_by === $user->id || $user->hasRole('Super-admin');
+        // Suppression définitive : Admin, Super-admin, ou la personne qui a ajouté la brochure
+        return $user->hasAnyRole(['Admin', 'Super-admin']) || $image->uploaded_by === $user->id;
     }
 
     /**

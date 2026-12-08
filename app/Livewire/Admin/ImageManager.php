@@ -534,6 +534,11 @@ class ImageManager extends Component
      */
     public function askPermanentDelete(): void
     {
+        // Sans le droit de supprimer, la fenêtre reste sur la mise hors ligne
+        if (!$this->selectedImage || !auth()->user()?->can('delete', $this->selectedImage)) {
+            return;
+        }
+
         $this->confirmPermanentDelete = true;
         $this->resetValidation();
     }
