@@ -1244,6 +1244,7 @@
                     ->map(fn ($v) => \App\Models\Image::LANGUAGE_ADJECTIVES[$v->language] ?? strtoupper($v->language))
                     ->implode(' et ');
                 $deleteCanOffline = auth()->user()?->can('toggleOffline', $selectedImage) ?? false;
+                $deleteCanDelete = auth()->user()?->can('delete', $selectedImage) ?? false;
             @endphp
             <div class="fixed inset-0 z-50 overflow-y-auto">
                 <div class="flex min-h-screen items-center justify-center px-4 py-6">
@@ -1317,11 +1318,20 @@
                                 </p>
                             @endif
 
+                            @unless ($deleteCanDelete)
+                                <p class="mb-4 text-sm text-gray-600 dark:text-gray-400">
+                                    Seuls un administrateur ou la personne qui a ajouté la brochure peuvent la supprimer
+                                    définitivement.
+                                </p>
+                            @endunless
+
                             <div class="flex flex-wrap items-center gap-3 justify-end">
-                                <button type="button" wire:click="askPermanentDelete"
-                                    class="mr-auto text-sm font-medium text-red-600 dark:text-red-400 hover:underline cursor-pointer">
-                                    Supprimer définitivement…
-                                </button>
+                                @if ($deleteCanDelete)
+                                    <button type="button" wire:click="askPermanentDelete"
+                                        class="mr-auto text-sm font-medium text-red-600 dark:text-red-400 hover:underline cursor-pointer">
+                                        Supprimer définitivement…
+                                    </button>
+                                @endif
 
                                 <button type="button" wire:click="closeDeleteModal"
                                     class="px-6 py-3 text-sm font-medium text-gray-700 dark:text-gray-300 bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 rounded-lg transition-colors">

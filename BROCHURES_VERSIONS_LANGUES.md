@@ -85,7 +85,9 @@ le PDF est remplacé.
   **mise hors ligne** (motif obligatoire, case « Ne plus la proposer à la
   commande » cochée par défaut ; Admin, Super-admin ou responsable, comme
   dans le catalogue, où elle se remet en ligne). « Supprimer
-  définitivement… » mène à une seconde confirmation.
+  définitivement… » mène à une seconde confirmation ; ce lien n'est montré
+  qu'à qui peut supprimer (Admin, Super-admin ou la personne qui a ajouté la
+  brochure).
 - **Mes brochures** : mêmes pastilles ; le responsable modifie titre,
   couverture, PDF et année de chaque version.
 - **Statistiques** : pastille EN / IT dans le classement, ligne « Par langue ».
