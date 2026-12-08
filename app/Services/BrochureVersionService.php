@@ -7,8 +7,6 @@ use App\Models\Image;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Intervention\Image\Drivers\Gd\Driver;
-use Intervention\Image\ImageManager as InterventionImageManager;
 use InvalidArgumentException;
 
 /**
@@ -219,28 +217,7 @@ class BrochureVersionService
      */
     private function processCover(string $path): array
     {
-        $disk = Storage::disk('public');
-        $fullPath = $disk->path($path);
-
-        $manager = new InterventionImageManager(new Driver);
-        $image = $manager->read($fullPath);
-        $width = $image->width();
-        $height = $image->height();
-        $image->save($fullPath, quality: 85);
-
-        $thumbnailPath = 'images/thumbnails/thumb_'.basename($path);
-        $thumbnailFullPath = $disk->path($thumbnailPath);
-        if (! is_dir(dirname($thumbnailFullPath))) {
-            mkdir(dirname($thumbnailFullPath), 0755, true);
-        }
-        $manager->read($fullPath)->cover(300, 300)->save($thumbnailFullPath, quality: 80);
-
-        return [
-            'path' => $path,
-            'thumbnail_path' => $thumbnailPath,
-            'width' => $width,
-            'height' => $height,
-        ];
+        return app(BrochureCoverService::class)->process($path);
     }
 
     private function uniqueName(string $directory, string $base, string $extension): string

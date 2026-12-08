@@ -4,6 +4,7 @@ namespace App\Livewire\Concerns;
 
 use App\Jobs\CompressBrochurePdf;
 use App\Models\Image;
+use App\Services\BrochureCoverService;
 use App\Services\BrochureVersionService;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
@@ -21,6 +22,11 @@ use InvalidArgumentException;
  * (App\Services\BrochureVersionService). Ouverte sur une version, la fenêtre ne
  * montre pas le classement (catégorie, secteur, auteur, responsable, ordre),
  * repris de la brochure française.
+ *
+ * Image d'illustration : la partie « Image d'illustration » la remplace par
+ * une image envoyée, par l'image par défaut (auteur, sinon globale) ou, pour
+ * une version, par la couverture de la brochure française
+ * (App\Services\BrochureCoverService).
  *
  * Le composant hôte doit :
  *  - Utiliser le trait Livewire\Features\SupportFileUploads\WithFileUploads
@@ -59,6 +65,12 @@ trait EditsBrochures
     public ?int $editResponsableId = null;
     public $editPdfFile = null;
     public bool $removePdf = false;
+
+    // Image d'illustration : '' = garder l'image actuelle, 'upload' = image
+    // envoyée ($editCoverFile), 'default' = image par défaut, 'main' =
+    // couverture de la brochure française (versions seulement)
+    public string $editCoverSource = '';
+    public $editCoverFile = null;
 
     /** Autres langues contenues dans le document français (carte bilingue FR/EN). */
     public array $editExtraLanguages = [];
@@ -107,6 +119,8 @@ trait EditsBrochures
         $this->editResponsableId = $image->responsable_id;
         $this->editPdfFile = null;
         $this->removePdf = false;
+        $this->editCoverSource = '';
+        $this->editCoverFile = null;
         $this->editExtraLanguages = (array) ($image->extra_languages ?? []);
         $this->resetVersionForm();
 
@@ -126,7 +140,7 @@ trait EditsBrochures
             'editQuantityAvailable', 'editMaxOrderQuantity', 'editPrintAvailable',
             'editEditionYear', 'editDisplayOrder',
             'editCategoryId', 'editSubCategoryId', 'editAuthorId', 'editSectorId', 'editResponsableId',
-            'editPdfFile', 'removePdf', 'editExtraLanguages',
+            'editPdfFile', 'removePdf', 'editCoverSource', 'editCoverFile', 'editExtraLanguages',
         ]);
         $this->resetVersionForm();
         $this->resetValidation();
@@ -138,6 +152,78 @@ trait EditsBrochures
     public function updatedEditCategoryId(): void
     {
         $this->editSubCategoryId = null;
+    }
+
+    /**
+     * Une autre source que l'image envoyée : celle-ci est oubliée.
+     */
+    public function updatedEditCoverSource(): void
+    {
+        if ($this->editCoverSource !== 'upload') {
+            $this->editCoverFile = null;
+        }
+        $this->resetValidation(['editCoverFile', 'editCoverSource']);
+    }
+
+    /**
+     * Image choisie : « Nouvelle image » est cochée, le fichier vérifié aussitôt
+     * (l'aperçu n'est montré que pour une image valide).
+     */
+    public function updatedEditCoverFile(): void
+    {
+        if (!$this->editCoverFile) {
+            return;
+        }
+
+        $this->editCoverSource = 'upload';
+        $this->resetValidation('editCoverSource');
+        $this->validateOnly('editCoverFile', $this->editCoverRules(), $this->editCoverMessages());
+    }
+
+    private function editCoverRules(): array
+    {
+        $sources = $this->editingImage?->isVersion() ? 'upload,default,main' : 'upload,default';
+
+        return [
+            'editCoverSource' => 'in:' . $sources,
+            'editCoverFile' => 'nullable|required_if:editCoverSource,upload|mimes:'
+                . implode(',', BrochureCoverService::EXTENSIONS) . '|max:10240',
+        ];
+    }
+
+    private function editCoverMessages(): array
+    {
+        return [
+            'editCoverFile.required_if' => "Choisissez l'image à envoyer.",
+            'editCoverFile.mimes' => "L'image doit être un JPG, un PNG, un GIF ou un WebP.",
+            'editCoverFile.max' => "L'image ne doit pas dépasser 10 Mo.",
+            'editCoverSource.in' => "Choix d'image non reconnu.",
+        ];
+    }
+
+    /**
+     * Image par défaut proposée : celle de l'auteur choisi (pour une version,
+     * celui de sa brochure), sinon l'image globale.
+     */
+    public function getEditDefaultCoverPathProperty(): ?string
+    {
+        if (!$this->editingImage) {
+            return null;
+        }
+
+        $authorId = $this->editingImage->isVersion() ? $this->editingImage->author_id : $this->editAuthorId;
+
+        return app(BrochureCoverService::class)->defaultImagePath($authorId ? (int) $authorId : null);
+    }
+
+    /**
+     * Couverture de la brochure française (fenêtre ouverte sur une version).
+     */
+    public function getEditMainCoverPathProperty(): ?string
+    {
+        $main = $this->editingImage?->isVersion() ? $this->editingImage->versionOf : null;
+
+        return $main?->path && Storage::disk('public')->exists($main->path) ? $main->path : null;
     }
 
     /**
@@ -219,17 +305,45 @@ trait EditsBrochures
             'editPdfFile' => 'nullable|mimes:pdf,jpg,jpeg,png|max:51200',
             'editExtraLanguages' => 'array',
             'editExtraLanguages.*' => 'in:' . implode(',', Image::VERSION_LANGUAGES),
-        ], [
+        ] + $this->editCoverRules(), [
             'editTitle.required' => 'Le titre est obligatoire.',
             'editEditionYear.required' => "L'année d'édition est obligatoire.",
             'editAuthorId.required' => "L'auteur est obligatoire.",
             'editResponsableId.required' => 'Le responsable est obligatoire.',
-        ]);
+        ] + $this->editCoverMessages());
 
         // Garde supplémentaire (cohérence avec le bouton désactivé côté UI)
         if (!$this->canSaveEdit) {
             session()->flash('error', 'Champs obligatoires manquants : ' . implode(', ', $this->missingEditFields));
             return;
+        }
+
+        // Nouvelle image d'illustration (écrite avant tout autre changement ;
+        // l'ancienne n'est effacée qu'une fois la brochure enregistrée)
+        $coverService = app(BrochureCoverService::class);
+        $previousCover = [$this->editingImage->path, $this->editingImage->thumbnail_path];
+        $cover = [];
+        $coverSource = match ($this->editCoverSource) {
+            'upload' => $this->editCoverFile,
+            'default' => $this->editDefaultCoverPath,
+            'main' => $this->editMainCoverPath,
+            default => null,
+        };
+        if (in_array($this->editCoverSource, ['default', 'main'], true) && !$coverSource) {
+            $this->addError('editCoverSource', $this->editCoverSource === 'main'
+                ? 'La couverture de la brochure française est introuvable.'
+                : 'Aucune image par défaut disponible (ni pour l\'auteur, ni globale).');
+
+            return;
+        }
+        if ($coverSource) {
+            try {
+                $cover = $coverService->store($this->editingImage, $coverSource);
+            } catch (InvalidArgumentException $e) {
+                $this->addError($this->editCoverSource === 'upload' ? 'editCoverFile' : 'editCoverSource', $e->getMessage());
+
+                return;
+            }
         }
 
         // Gérer la mise à jour du PDF
@@ -246,6 +360,7 @@ trait EditsBrochures
         // Uploader un nouveau fichier (PDF ou image) si fourni
         if ($this->editPdfFile && !$this->removePdf) {
             if (!in_array($this->editPdfFile->getMimeType(), self::EDITS_BROCHURES_ALLOWED_DOWNLOAD_MIME_TYPES)) {
+                $coverService->deleteFiles([$cover['path'] ?? null, $cover['thumbnail_path'] ?? null]);
                 session()->flash('error', 'Type de fichier non autorisé.');
                 return;
             }
@@ -311,7 +426,11 @@ trait EditsBrochures
             'print_available' => $this->editPrintAvailable,
             'edition_year' => $this->editEditionYear,
             'pdf_path' => $pdfPath,
-        ]);
+        ] + $cover);
+
+        if ($cover) {
+            $coverService->deleteReplaced($this->editingImage, $previousCover);
+        }
 
         // Dispatch PDF compression after HTTP response (Ghostscript) — runs in PHP-FPM
         // (www-panelverdon), donc a les droits d'écrire dans storage/app/public/pdfs/.

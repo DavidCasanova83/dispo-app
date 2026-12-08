@@ -14,6 +14,10 @@
     Ouverte sur une version EN / IT, la fenêtre cache le classement (repris de
     la brochure française) ; ouverte sur une brochure, elle montre en bas ses
     versions linguistiques (partials/brochure-versions-section).
+
+    « Image d'illustration » : garder l'image, en envoyer une nouvelle, prendre
+    l'image par défaut (auteur, sinon globale) ou, sur une version, la
+    couverture de la brochure française (BrochureCoverService).
 --}}
 @if ($showEditModal && $editingImage)
     @php
@@ -256,6 +260,102 @@
                             </div>
                         </div>
 
+                        {{-- Image d'illustration (couverture affichée sur les cartes) --}}
+                        @php
+                            $editDefaultCoverPath = $this->editDefaultCoverPath;
+                            $editMainCoverPath = $isVersionEdit ? $this->editMainCoverPath : null;
+                            $editCoverAuthor = $editDefaultCoverPath
+                                ? \App\Models\Author::find($isVersionEdit ? $editingImage->author_id : $editAuthorId)
+                                : null;
+                            $editCoverFromAuthor = $editCoverAuthor && $editCoverAuthor->default_image_path === $editDefaultCoverPath;
+                            $editCoverPreviewable = $editCoverFile
+                                && !$errors->has('editCoverFile')
+                                && in_array(strtolower($editCoverFile->getClientOriginalExtension()), \App\Services\BrochureCoverService::EXTENSIONS, true);
+                            $editCoverOptionClass = 'flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors';
+                        @endphp
+                        <div class="border-t border-gray-200 dark:border-gray-700 pt-4 mt-4">
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                Image d'illustration
+                            </label>
+
+                            <div class="space-y-2">
+                                {{-- Garder l'image actuelle --}}
+                                <label class="{{ $editCoverOptionClass }} {{ $editCoverSource === '' ? 'border-[#3E9B90] bg-[#3E9B90]/5' : 'border-gray-200 dark:border-gray-700' }}">
+                                    <input type="radio" wire:model.live="editCoverSource" value=""
+                                        class="mt-1 text-[#3E9B90] focus:ring-[#3E9B90]">
+                                    <img src="{{ asset('storage/' . ($editingImage->thumbnail_path ?? $editingImage->path)) }}" alt=""
+                                        class="w-12 h-16 object-cover rounded shadow-sm flex-shrink-0">
+                                    <span class="text-sm text-gray-700 dark:text-gray-300">Garder l'image actuelle</span>
+                                </label>
+
+                                {{-- Nouvelle image --}}
+                                <div class="{{ $editCoverOptionClass }} {{ $editCoverSource === 'upload' ? 'border-[#3E9B90] bg-[#3E9B90]/5' : 'border-gray-200 dark:border-gray-700' }}">
+                                    <input type="radio" id="edit-cover-upload" wire:model.live="editCoverSource" value="upload"
+                                        class="mt-1 text-[#3E9B90] focus:ring-[#3E9B90]">
+                                    @if ($editCoverPreviewable)
+                                        <img src="{{ $editCoverFile->temporaryUrl() }}" alt=""
+                                            class="w-12 h-16 object-cover rounded shadow-sm flex-shrink-0">
+                                    @endif
+                                    <div class="flex-1 min-w-0">
+                                        <label for="edit-cover-upload" class="block text-sm text-gray-700 dark:text-gray-300 cursor-pointer mb-1">
+                                            Nouvelle image <span class="text-xs text-gray-500 dark:text-gray-400">(JPG, PNG, GIF ou WebP, max 10 Mo)</span>
+                                        </label>
+                                        <input type="file" wire:model="editCoverFile" accept="image/jpeg,image/png,image/gif,image/webp"
+                                            class="w-full text-sm text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600 rounded-lg cursor-pointer bg-gray-50 dark:bg-gray-700 focus:outline-none px-3 py-2">
+                                        @error('editCoverFile')
+                                            <span class="text-sm text-red-500 mt-1 block">{{ $message }}</span>
+                                        @enderror
+                                        <div wire:loading wire:target="editCoverFile" class="text-xs text-gray-500 mt-1">
+                                            Chargement de l'image...
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {{-- Image par défaut (auteur, sinon globale) --}}
+                                <label class="{{ $editCoverOptionClass }} {{ $editCoverSource === 'default' ? 'border-[#3E9B90] bg-[#3E9B90]/5' : 'border-gray-200 dark:border-gray-700' }} {{ $editDefaultCoverPath ? '' : 'opacity-60 cursor-not-allowed' }}">
+                                    <input type="radio" wire:model.live="editCoverSource" value="default"
+                                        class="mt-1 text-[#3E9B90] focus:ring-[#3E9B90]" @disabled(!$editDefaultCoverPath)>
+                                    @if ($editDefaultCoverPath)
+                                        <img src="{{ asset('storage/' . $editDefaultCoverPath) }}" alt=""
+                                            class="w-12 h-16 object-cover rounded shadow-sm flex-shrink-0">
+                                    @endif
+                                    <span class="text-sm text-gray-700 dark:text-gray-300">
+                                        Image par défaut
+                                        <span class="block text-xs text-gray-500 dark:text-gray-400">
+                                            @if (!$editDefaultCoverPath)
+                                                Aucune image par défaut configurée.
+                                            @elseif ($editCoverFromAuthor)
+                                                Image de l'auteur : {{ $editCoverAuthor->name }}
+                                            @else
+                                                Image par défaut globale
+                                            @endif
+                                        </span>
+                                    </span>
+                                </label>
+
+                                {{-- Version : couverture de la brochure française --}}
+                                @if ($isVersionEdit)
+                                    <label class="{{ $editCoverOptionClass }} {{ $editCoverSource === 'main' ? 'border-[#3E9B90] bg-[#3E9B90]/5' : 'border-gray-200 dark:border-gray-700' }} {{ $editMainCoverPath ? '' : 'opacity-60 cursor-not-allowed' }}">
+                                        <input type="radio" wire:model.live="editCoverSource" value="main"
+                                            class="mt-1 text-[#3E9B90] focus:ring-[#3E9B90]" @disabled(!$editMainCoverPath)>
+                                        @if ($editMainCoverPath)
+                                            <img src="{{ asset('storage/' . ($versionParent->thumbnail_path ?? $editMainCoverPath)) }}" alt=""
+                                                class="w-12 h-16 object-cover rounded shadow-sm flex-shrink-0">
+                                        @endif
+                                        <span class="text-sm text-gray-700 dark:text-gray-300">
+                                            Couverture de la brochure française
+                                            @unless ($editMainCoverPath)
+                                                <span class="block text-xs text-gray-500 dark:text-gray-400">Introuvable.</span>
+                                            @endunless
+                                        </span>
+                                    </label>
+                                @endif
+                            </div>
+                            @error('editCoverSource')
+                                <span class="text-sm text-red-500 mt-1 block">{{ $message }}</span>
+                            @enderror
+                        </div>
+
                         {{-- Gestion du fichier téléchargeable (PDF/Image) --}}
                         <div class="border-t border-gray-200 dark:border-gray-700 pt-4 mt-4">
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
@@ -342,6 +442,7 @@
 
                         <button type="submit"
                             @disabled(!$this->canSaveEdit)
+                            wire:loading.attr="disabled" wire:target="editCoverFile, editPdfFile, updateImage"
                             class="px-6 py-3 text-sm font-medium text-white bg-[#3E9B90] hover:bg-[#2d7a72] rounded-lg transition-colors shadow-md disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-gray-400 dark:disabled:bg-gray-600 disabled:hover:bg-gray-400 dark:disabled:hover:bg-gray-600">
                             Enregistrer
                         </button>
