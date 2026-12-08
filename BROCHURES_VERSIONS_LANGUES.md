@@ -70,6 +70,14 @@ le PDF est remplacé.
   - version existante : **Modifier** (la fenêtre s'ouvre sur la version, sans
     les champs de classement ; « Revenir à la brochure française »),
     **Supprimer** (fichiers effacés).
+- **Image d'illustration** (même fenêtre, brochure ou version) : garder
+  l'image actuelle, envoyer une **nouvelle image** (JPG, PNG, GIF ou WebP,
+  10 Mo), prendre l'**image par défaut** (celle de l'auteur, sinon la globale)
+  ou, sur une version, la **couverture de la brochure française**. Vignette
+  300 × 300 refaite, nouveau nom de fichier (les caches suivent), ancienne
+  image effacée une fois la brochure enregistrée, `images.json` régénéré
+  (`App\Services\BrochureCoverService`). Remplacer le PDF ne change pas
+  l'image.
 - **/admin/images** : une ligne par brochure, pastilles `EN 2025` / `IT 2026`
   (orange si plus ancienne que le français) qui ouvrent la version.
 - **Mes brochures** : mêmes pastilles ; le responsable modifie titre,

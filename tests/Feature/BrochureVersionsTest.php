@@ -370,3 +370,172 @@ test('relancée après coup, la reprise signale encore la sous-catégorie vidée
         ->expectsOutputToContain('English version')
         ->assertSuccessful();
 });
+
+// ---------------------------------------------------------------------------
+// Image d'illustration (fenêtre de modification de l'admin)
+// ---------------------------------------------------------------------------
+
+/**
+ * Super-admin et fenêtre de modification ouverte sur un document.
+ */
+function coverEditor(Image $document)
+{
+    test()->seed(RolePermissionSeeder::class);
+    $admin = User::factory()->create(['approved' => true, 'approved_at' => now()]);
+    $admin->assignRole('Super-admin');
+    $document->versionOf?->update(['responsable_id' => $admin->id]);
+    if (! $document->isVersion()) {
+        $document->update(['responsable_id' => $admin->id]);
+    }
+
+    return Livewire::actingAs($admin)
+        ->test(PublicBrochuresOtiVt::class)
+        ->call('openEditModal', $document->id);
+}
+
+/**
+ * Vraie image JPEG sur le disque public simulé.
+ */
+function realImage(string $path, int $width = 400, int $height = 600): string
+{
+    Storage::disk('public')->put($path, UploadedFile::fake()->image(basename($path), $width, $height)->getContent());
+
+    return $path;
+}
+
+test('un administrateur remplace l\'image d\'illustration d\'une brochure', function () {
+    $main = brochure('Guide pratique');
+    $old = [$main->path, $main->thumbnail_path];
+
+    coverEditor($main)
+        ->set('editCoverFile', UploadedFile::fake()->image('nouvelle.png', 800, 1200))
+        ->assertSet('editCoverSource', 'upload')
+        ->call('updateImage')
+        ->assertHasNoErrors()
+        ->assertSet('showEditModal', false);
+
+    $main->refresh();
+    expect($main->path)->toStartWith('images/'.$main->slug)
+        ->and($main->path)->toEndWith('.png')
+        ->and($main->path)->not->toBe($old[0])
+        ->and($main->filename)->toBe(basename($main->path))
+        ->and($main->url)->toBe($main->path)
+        ->and($main->thumbnail_path)->toBe('images/thumbnails/thumb_'.basename($main->path))
+        ->and([$main->width, $main->height])->toBe([800, 1200])
+        ->and($main->mime_type)->toBe('image/png')
+        ->and(Storage::disk('public')->exists($main->path))->toBeTrue()
+        ->and(Storage::disk('public')->exists($main->thumbnail_path))->toBeTrue()
+        ->and(Storage::disk('public')->exists($old[0]))->toBeFalse()
+        ->and(Storage::disk('public')->exists($old[1]))->toBeFalse()
+        ->and(Storage::disk('public')->exists($main->pdf_path))->toBeTrue();
+});
+
+test('sans choix, l\'image d\'illustration ne change pas', function () {
+    $main = brochure('Guide pratique');
+    $old = $main->only(['path', 'thumbnail_path', 'filename']);
+
+    coverEditor($main)
+        ->set('editTitle', 'Guide pratique 2027')
+        ->call('updateImage')
+        ->assertHasNoErrors();
+
+    expect($main->fresh()->only(['path', 'thumbnail_path', 'filename']))->toBe($old)
+        ->and(Storage::disk('public')->exists($old['path']))->toBeTrue();
+});
+
+test('une image refusée ne change rien', function () {
+    $main = brochure('Guide pratique');
+    $old = $main->only(['path', 'thumbnail_path']);
+
+    $component = coverEditor($main)
+        ->set('editCoverFile', UploadedFile::fake()->create('pas-une-image.pdf', 20, 'application/pdf'))
+        ->assertHasErrors(['editCoverFile' => 'mimes'])
+        ->call('updateImage')
+        ->assertHasErrors(['editCoverFile' => 'mimes']);
+
+    $component->call('openEditModal', $main->id)
+        ->set('editCoverSource', 'upload')
+        ->call('updateImage')
+        ->assertHasErrors(['editCoverFile' => 'required_if']);
+
+    expect($main->fresh()->only(['path', 'thumbnail_path']))->toBe($old)
+        ->and(Storage::disk('public')->allFiles('images'))->toHaveCount(2);
+});
+
+test('l\'image par défaut remplace l\'image d\'illustration', function () {
+    \App\Models\Setting::set('default_brochure_image_path', realImage('default-images/globale.jpg', 300, 420));
+    $main = brochure('Guide pratique');
+
+    $component = coverEditor($main);
+    expect($component->instance()->editDefaultCoverPath)->toBe('default-images/globale.jpg');
+
+    $component->set('editCoverSource', 'default')
+        ->call('updateImage')
+        ->assertHasNoErrors();
+
+    $oldPath = $main->path;
+    $main->refresh();
+    expect($main->path)->toStartWith('images/'.$main->slug)
+        ->and($main->path)->toEndWith('.jpg')
+        ->and($main->path)->not->toBe($oldPath)
+        ->and(Storage::disk('public')->exists($oldPath))->toBeFalse()
+        ->and([$main->width, $main->height])->toBe([300, 420])
+        ->and(Storage::disk('public')->exists($main->thumbnail_path))->toBeTrue()
+        ->and(Storage::disk('public')->exists('default-images/globale.jpg'))->toBeTrue();
+});
+
+test('une version reprend la couverture française ou reçoit sa propre image', function () {
+    $main = brochure('Guide pratique');
+    realImage($main->path, 500, 700);
+    $version = app(BrochureVersionService::class)->attach($main, brochure('Practical guide'), 'en');
+    $oldVersionCover = $version->path;
+
+    // Couverture française : copiée, jamais partagée
+    $component = coverEditor($version)
+        ->set('editCoverSource', 'main')
+        ->call('updateImage')
+        ->assertHasNoErrors()
+        ->assertSet('editingImage.id', $main->id);
+
+    $version->refresh();
+    expect($version->path)->toBe('images/'.$main->slug.'-en.jpg')
+        ->and($version->path)->not->toBe($main->path)
+        ->and([$version->width, $version->height])->toBe([500, 700])
+        ->and(Storage::disk('public')->exists($oldVersionCover))->toBeFalse()
+        ->and(Storage::disk('public')->exists($main->path))->toBeTrue();
+
+    // Puis sa propre image ; la couverture française n'est pas touchée
+    $component->call('openEditModal', $version->id)
+        ->set('editCoverFile', UploadedFile::fake()->image('cover-en.webp', 600, 900))
+        ->call('updateImage')
+        ->assertHasNoErrors();
+
+    $copy = $version->path;
+    $version->refresh();
+    expect($version->path)->toEndWith('.webp')
+        ->and(Storage::disk('public')->exists($copy))->toBeFalse()
+        ->and($main->fresh()->path)->toBe($main->path)
+        ->and(Storage::disk('public')->exists($main->path))->toBeTrue();
+});
+
+test('la couverture française n\'est proposée qu\'aux versions', function () {
+    $main = brochure('Guide pratique');
+
+    coverEditor($main)
+        ->set('editCoverSource', 'main')
+        ->call('updateImage')
+        ->assertHasErrors(['editCoverSource' => 'in']);
+});
+
+test('une ancienne image encore utilisée par un autre document est gardée', function () {
+    $main = brochure('Guide pratique');
+    $other = brochure('Autre', ['path' => $main->path]);
+
+    coverEditor($main)
+        ->set('editCoverFile', UploadedFile::fake()->image('nouvelle.jpg'))
+        ->call('updateImage')
+        ->assertHasNoErrors();
+
+    expect(Storage::disk('public')->exists($other->path))->toBeTrue()
+        ->and($main->fresh()->path)->not->toBe($other->path);
+});
