@@ -473,8 +473,12 @@ test('l\'image par défaut remplace l\'image d\'illustration', function () {
         ->call('updateImage')
         ->assertHasNoErrors();
 
+    $oldPath = $main->path;
     $main->refresh();
-    expect($main->path)->toBe('images/'.$main->slug.'.jpg')
+    expect($main->path)->toStartWith('images/'.$main->slug)
+        ->and($main->path)->toEndWith('.jpg')
+        ->and($main->path)->not->toBe($oldPath)
+        ->and(Storage::disk('public')->exists($oldPath))->toBeFalse()
         ->and([$main->width, $main->height])->toBe([300, 420])
         ->and(Storage::disk('public')->exists($main->thumbnail_path))->toBeTrue()
         ->and(Storage::disk('public')->exists('default-images/globale.jpg'))->toBeTrue();
