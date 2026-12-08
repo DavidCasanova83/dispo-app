@@ -260,17 +260,7 @@ class PublicBrochuresOtiVt extends Component
      */
     private function canToggleOffline(Image $brochure): bool
     {
-        if (!Auth::check()) {
-            return false;
-        }
-
-        $user = Auth::user();
-
-        if ($user->hasAnyRole(['Admin', 'Super-admin'])) {
-            return true;
-        }
-
-        return $brochure->responsable_id === $user->id;
+        return Auth::check() && Auth::user()->can('toggleOffline', $brochure);
     }
 
     /**
