@@ -115,6 +115,8 @@ Détails fonctionnels dans les fichiers à la racine (certains passages sont dat
 
 ## Fichiers à ne pas committer / à manipuler avec précaution
 
-Les CSV à la racine (`old-data-qualification.csv`, `data-email-mailjet.csv`, `3AF1C16098D546739570CBC86377D28B.csv`,
-`regroupement.csv`) contiennent des données réelles (e-mails, réponses visiteurs) : ne pas les modifier ni les diffuser.
-Le fichier `first())` à la racine est un artefact accidentel.
+Aucun export contenant des données réelles dans le dépôt : à la racine, `/*.csv` est ignoré (`.gitignore`).
+Les deux exports Mailjet (`data-email-mailjet.csv`, `3AF1C16098D546739570CBC86377D28B.csv` : e-mails de prestataires)
+ont été retirés le 08/12/2026, mais restent dans l'historique Git : le dépôt GitHub doit rester **privé**.
+`old-data-qualification.csv` (réponses visiteurs, sans e-mail ni téléphone) et `regroupement.csv` restent suivis :
+ne pas les modifier ni les diffuser. Le fichier `first())` à la racine est un artefact accidentel.

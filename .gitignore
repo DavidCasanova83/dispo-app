@@ -21,3 +21,6 @@ yarn-error.log
 /.nova
 /.vscode
 /.zed
+
+# Exports (Mailjet, qualification…) avec des données réelles : jamais dans le dépôt
+/*.csv
