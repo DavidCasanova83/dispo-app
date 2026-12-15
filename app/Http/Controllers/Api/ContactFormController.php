@@ -26,7 +26,8 @@ use Illuminate\Support\Facades\Validator;
  * renvoie la ligne existante (200, « doublon »). Pour le rattrapage depuis
  * Flamingo (metadata.rattrapage), une demande arrivée à l'époque sans
  * référence est reconnue au même visiteur, même établissement et même heure
- * à 3 minutes près.
+ * à 3 minutes près ; son message et l'e-mail de l'établissement, jamais
+ * transmis jusque-là, sont complétés.
  */
 class ContactFormController extends Controller
 {
@@ -89,8 +90,14 @@ class ContactFormController extends Controller
             : null;
         if (! $existante && filter_var(data_get($data, 'metadata.rattrapage'), FILTER_VALIDATE_BOOLEAN)) {
             $existante = $this->demandeDejaRecue($data, $date);
-            if ($existante && $existante->reference === null && $reference !== null) {
-                $existante->update(['reference' => $reference]);
+            if ($existante) {
+                // Demande arrivée à l'époque sans référence, ni message ni e-mail de
+                // l'établissement (jamais transmis avant le 15/12/2026) : complétée.
+                $existante->update(array_filter([
+                    'reference' => $existante->reference === null ? $reference : null,
+                    'visiteur_message' => blank($existante->visiteur_message) ? $this->texte($data, 'visiteur.message') : null,
+                    'etablissement_email' => blank($existante->etablissement_email) ? $this->texte($data, 'etablissement.email') : null,
+                ], fn ($valeur) => $valeur !== null));
             }
         }
         if ($existante) {

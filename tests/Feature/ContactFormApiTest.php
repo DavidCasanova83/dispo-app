@@ -121,7 +121,9 @@ it('reconnaît au rattrapage une demande arrivée à l\'époque sans référence
     ]);
     envoyerDemande($rattrapage)->assertOk()->assertJson(['doublon' => true, 'id' => $ancienne->id]);
     expect(ContactFormSubmission::count())->toBe(1)
-        ->and($ancienne->fresh()->reference)->toBe('flamingo-4242');
+        ->and($ancienne->fresh()->reference)->toBe('flamingo-4242')
+        ->and($ancienne->fresh()->visiteur_message)->toBe('Hi how much will it cost for one whole month in June please')
+        ->and($ancienne->fresh()->etablissement_email)->toBe('hebergeur@example.com');
 
     // Relancer l'outil : reconnue directement à sa référence.
     envoyerDemande($rattrapage)->assertOk()->assertJson(['doublon' => true]);
