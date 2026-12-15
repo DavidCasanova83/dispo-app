@@ -15,6 +15,7 @@ class ContactFormSubmission extends Model
      * @var array<string>
      */
     protected $fillable = [
+        'reference',
         'form_id',
         // Visiteur
         'visiteur_nom',
