@@ -19,7 +19,9 @@ Application Laravel 12 + Livewire 3 (Flux UI, Volt) regroupant plusieurs modules
 | Traductions | Rôle **Traducteur** : verdict EN/IT par page (correcte → validée ; à corriger → commentaire), suivi et validation des corrections par le super-admin. Circuit indépendant de la vérification FR (table `translation_checks`, non purgée par la clôture annuelle). Correction confiable à **Claude** : issue GitHub `@claude` dans le dépôt du site, PR créée par le panel quand il a fini (`DEMANDES_CLAUDE.md`) | `/verification/traductions`, `/verification/admin/traductions`, `TranslationCheckService`, `TranslationClaudeService`, `app/Livewire/Verification/Translation/` |
 | Administration | Utilisateurs (approbation manuelle), rôles/permissions, export Apidae, soumissions de formulaires WordPress (CF7) | `/admin/users`, `/admin/apidae-export`, `/admin/contact-submissions` |
 
-APIs : `GET /api/accommodations`, `GET /api/images[/{id}]` (public), `POST /api/contact-form/submit` (token `WORDPRESS_CF7_API_TOKEN`).
+APIs : `GET /api/accommodations`, `GET /api/images[/{id}]` (public), `POST /api/contact-form/submit` (token `WORDPRESS_CF7_API_TOKEN` ;
+formulaires de contact du site → `/admin/contact-submissions` ; idempotent par `reference`, ne refuse jamais une demande pour un champ
+mal formé ; envoi, relance et rattrapage Flamingo : thème du site, `inc/formulaire-contact-panel.php` ; tests `ContactFormApiTest`).
 
 ## Stack
 
